@@ -1,0 +1,45 @@
+name: Build PhoneBox IPA for TrollStore
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: macos-15
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install XcodeGen and ldid
+        run: brew install xcodegen ldid
+      - name: Generate Xcode project
+        working-directory: ios/PhoneBox
+        run: xcodegen generate
+      - name: Build unsigned device app
+        working-directory: ios/PhoneBox
+        run: |
+          xcodebuild \
+            -project PhoneBox.xcodeproj \
+            -scheme PhoneBox \
+            -configuration Release \
+            -sdk iphoneos \
+            -destination 'generic/platform=iOS' \
+            -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            build
+      - name: Package pseudo-signed IPA
+        run: |
+          set -eu
+          APP="ios/PhoneBox/build/Build/Products/Release-iphoneos/PhoneBox.app"
+          test -f "$APP/Info.plist"
+          test -f "$APP/www/index.html"
+          mkdir -p Payload
+          cp -R "$APP" Payload/
+          ldid -S Payload/PhoneBox.app/PhoneBox
+          zip -qr PhoneBox-trollstore.ipa Payload
+          ls -lh PhoneBox-trollstore.ipa
+      - uses: actions/upload-artifact@v4
+        with:
+          name: PhoneBox-trollstore-ipa
+          path: PhoneBox-trollstore.ipa
